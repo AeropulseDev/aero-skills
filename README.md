@@ -10,6 +10,7 @@
 | [`git-repo-context-economy`](git-repo-context-economy/) | Правила экономичного чтения GitHub (issues, PR, комментарии): фильтры в запросе (`since`, `per_page`, `label:`, `state:`), сквозные проходы через сабагента, батчинг запросов, сводки решений вместо перечитывания. |
 | [`codemap`](codemap/) | Карта кода проекта: Python, Google Apps Script, JS, HTML — файлы, классы, функции, роуты FastAPI/aiohttp, хендлеры aiogram, FSM; Markdown по правилам мануалов и JSON; `diff` — что изменилось между двумя версиями проекта. Один скрипт `codemap.py`, только стандартная библиотека. |
 | [`skills-index`](skills-index/) | Указатель навыков: «что», «когда» и облако ключевых слов. Индекс собирается из двух реестров: открытый `registry.open.md` (в репозитории) и ваш личный `registry.closed.md` (в `.gitignore`). Как завести свои закрытые навыки — в [README](skills-index/README.md). |
+| [`project-review`](project-review/) | Evidence-first обзор статуса по handoff, ограниченному снимку GitHub issue и локальным источникам; unknown/partial сохраняются, лексические совпадения проверяются вручную. Python-прототип только для чтения, без реальных DSH/API счётчиков. |
 
 ## Установка
 
@@ -20,6 +21,7 @@ git clone https://github.com/AeropulseDev/aero-skills
 Подключите так, как принято в вашем агенте:
 - **Claude Code / claude.ai** — скопировать нужные папки в `~/.claude/skills/` (Windows: `%USERPROFILE%\.claude\skills\`) или `<проект>/.claude/skills/`; в claude.ai — Settings → Capabilities → Skills, загрузить папку архивом (zip). Подхватываются по `SKILL.md` сами.
 - **Любой другой агент** (Codex, Cursor, Gemini CLI, Aider, свой на API) — держать репозиторий рядом с проектом и одной строкой в файле инструкций агента (`AGENTS.md`, rules, системный промпт) написать: «начни с `aero-skills/skills-index/SKILL.md`». Агент читает указатель и сам открывает нужный `SKILL.md`.
+- **DeepSeek Harness (DSH)** — разместить каталог навыка с `SKILL.md` непосредственно в корне навыков пользователя (`<dshHome>/skills/<name>`). При подключённом filesystem skill provider DSH читает YAML-поля `name` и `description` и включает навык в каталог сессии; для общей копии можно использовать ссылку/junction на репозиторий.
 - **Без агента** — `loop-watch/watch.py` обычный Python-скрипт, работает по cron/планировщику сам по себе.
 
 Что учесть другим агентам:
