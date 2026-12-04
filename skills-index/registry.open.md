@@ -1,6 +1,6 @@
 # Реестр открытых навыков
 
-Версия реестра: 2026-12-03 · публичный, коммитится. Только навыки этого репозитория (aero-skills); командные и закрытые сюда не писать — они в закрытом реестре пользователя.
+Версия реестра: 2026-12-04 · публичный, коммитится. Только навыки этого репозитория (aero-skills); командные и закрытые сюда не писать — они в закрытом реестре пользователя.
 
 ## skills-index — указатель навыков и протокол передач
 Доступ: открытый · Исходник: `aero-skills/skills-index` · Версия: 2026-12-03
@@ -27,10 +27,10 @@
 Облако: issues, issue, PR, pull request, пулреквест, ревью, review, комментарии, gh, GitHub API, REST, search API, label, milestone, state, since, per_page, пагинация, фильтр, сабагент, subagent, батч, параллельные запросы, decisions log, сводка, project docs, project_write, контекст, токены, экономия, git fetch, device_bash, где выполняется команда.
 
 ## brain-aero — локальный поиск по текстам проекта
-Доступ: открытый · Исходник: `aero-skills/brain-aero` · Версия: 2026-11-22
+Доступ: открытый · Исходник: `aero-skills/brain-aero` · Версия: 2026-12-04
 Что: локальная SQLite-база по мануалам, передачам, карте, workflow и базе знаний; FTS5/BM25 и опциональный semantic rerank через FastEmbed-векторы; у manual/handoff в гибрид входит только ближайший смысловой фрагмент; настраиваемые read-only источники issue/TODO; brief, eval, связи с правилами/ресурсами карты. Векторизация локальная, закрытые тексты и конфиги остаются на компьютере.
 Когда: найти раздел по перефразированному вопросу, собрать свежую сводку по теме, оценить поиск, показать правила и источники по узлу карты.
-Облако: brain-aero, brain, через brain, спроси brain, узнай, найди, где описано, как работает, что это, brain.py, локальный индекс, SQLite, FTS5, BM25, FastEmbed, embeddings, эмбеддинги, semantic search, поиск по смыслу, поиск по мануалам, поиск по передачам, brain.db, brain.config.json, eval.txt, q rules, issue, TODO, brief, node, check.
+Облако: brain-aero, brain, через brain, спроси brain, узнай, найди, где описано, как работает, что это, brain.py, локальный индекс, SQLite, FTS5, BM25, FastEmbed, embeddings, эмбеддинги, semantic search, поиск по смыслу, поиск по мануалам, поиск по передачам, brain.db, brain.config.json, eval.txt, q rules, issue, TODO, brief, node, check, brain падает, база brain не пересобрана, local embeddings need FastEmbed, ModuleNotFoundError: fastembed.
 
 ## project-review — доказательная проверка статуса проекта
 Доступ: открытый · Исходник: `aero-skills/project-review` · Версия: 2026-12-01

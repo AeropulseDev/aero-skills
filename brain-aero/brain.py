@@ -4,12 +4,15 @@ import argparse
 import contextlib
 import datetime as dt
 import hashlib
+import importlib.util
 import io
 import json
 import math
+import os
 import re
 import sqlite3
 import struct
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -1018,6 +1021,21 @@ def check(config):
     return report
 
 
+def _reexec_with_venv(config, argv):
+    # FastEmbed lives in the skill's .venv, but a bare `python brain.py` resolves to another
+    # interpreter. Rerun there instead of failing (or silently dropping the semantic rerank).
+    if os.environ.get("BRAIN_VENV") or embedding_settings(config) is None:
+        return
+    if importlib.util.find_spec("fastembed") is not None:
+        return
+    base = Path(config["_dir"]) / ".venv"
+    python = next((item for item in (base / "Scripts" / "python.exe", base / "bin" / "python") if item.is_file()), None)
+    if python is None:
+        return
+    print("note: FastEmbed is not importable in %s; rerunning in %s" % (sys.executable, python), file=sys.stderr)
+    sys.exit(subprocess.call([str(python), str(Path(__file__).resolve()), *argv], env=dict(os.environ, BRAIN_VENV="1")))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -1046,6 +1064,7 @@ def main(argv=None):
     command.add_argument("--config", default="brain.config.json")
     args = parser.parse_args(argv)
     config = config_load(args.config)
+    _reexec_with_venv(config, sys.argv[1:] if argv is None else argv)
     if args.cmd == "build":
         build(config, args.full, args.verbose)
     elif args.cmd == "stats":

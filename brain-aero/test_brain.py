@@ -1,4 +1,4 @@
-import contextlib, io, json, tempfile, unittest
+import contextlib, io, json, os, tempfile, unittest, unittest.mock
 from pathlib import Path
 import brain
 
@@ -198,6 +198,34 @@ class BrainTests(unittest.TestCase):
             con.close()
         finally:
             brain._get_embedder = original_get_embedder
+
+    def test_reexec_in_skill_venv_when_fastembed_missing(self):
+        calls = []
+        original_find_spec, original_call = brain.importlib.util.find_spec, brain.subprocess.call
+        brain.importlib.util.find_spec = lambda name: None
+        brain.subprocess.call = lambda args, env: calls.append((args, env['BRAIN_VENV'])) or 3
+        try:
+            with unittest.mock.patch.dict(os.environ), contextlib.redirect_stderr(io.StringIO()) as err:
+                os.environ.pop('BRAIN_VENV', None)
+                brain._reexec_with_venv(self.c, [])  # embeddings disabled
+                self.c['embeddings'] = {'enabled': True, 'model': 'fixture-model'}
+                brain._reexec_with_venv(self.c, [])  # no .venv beside the config
+                self.assertEqual(calls, [])
+                venv_python = self.root/'.venv'/'Scripts'/'python.exe'
+                venv_python.parent.mkdir(parents=True); venv_python.write_bytes(b'')
+                with self.assertRaises(SystemExit) as raised:
+                    brain._reexec_with_venv(self.c, ['find', 'пинг'])
+                self.assertEqual(raised.exception.code, 3)
+                self.assertEqual(calls, [([str(venv_python), str(Path(brain.__file__).resolve()), 'find', 'пинг'], '1')])
+                self.assertIn('rerunning in', err.getvalue())
+                os.environ['BRAIN_VENV'] = '1'
+                brain._reexec_with_venv(self.c, [])  # already inside the .venv run
+                del os.environ['BRAIN_VENV']
+                brain.importlib.util.find_spec = lambda name: object()
+                brain._reexec_with_venv(self.c, [])  # FastEmbed importable here
+                self.assertEqual(len(calls), 1)
+        finally:
+            brain.importlib.util.find_spec, brain.subprocess.call = original_find_spec, original_call
 
     def test_manual_semantic_pool_keeps_nearest_only(self):
         (self.root/'manuals'/'lexical.md').write_text('# lexical hit\nrarequery exact term\n', encoding='utf-8')
