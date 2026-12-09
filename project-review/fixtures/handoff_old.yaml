@@ -1,0 +1,15 @@
+```yaml
+project: lab_skills
+as_of: 2026-11-30T10:00:00Z
+source_of_truth:
+  - handoff:2026-11-30g
+  - issue:87
+status:
+  probe: done
+  batch: pending
+  deploy: blocked
+blockers:
+  - waiting for owner confirmation
+next_actions:
+  - collect fixture evidence
+```

@@ -1,0 +1,25 @@
+{
+  "issue": {
+    "number": 87,
+    "title": "Pilot metrics",
+    "state": "open",
+    "updated_at": "2026-11-30T18:00:00Z",
+    "html_url": "https://github.com/example/repo/issues/87",
+    "labels": ["pilot"]
+  },
+  "body": "Read-only pilot contract",
+  "comments": [
+    {
+      "id": 1,
+      "author": "owner",
+      "date": "2026-11-30T18:00:00Z",
+      "url": "https://github.com/example/repo/issues/87#issuecomment-1",
+      "body": "batch done in commit abcdef1234567"
+    }
+  ],
+  "commits": [],
+  "rate_limit": {"remaining": 4999},
+  "errors": [],
+  "provenance": {"repo": "example/repo", "issue": 87},
+  "timestamps": {"started_at": "2026-11-30T18:00:01Z", "finished_at": "2026-11-30T18:00:02Z"}
+}
