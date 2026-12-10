@@ -271,4 +271,40 @@ class BrainTests(unittest.TestCase):
         finally:
             brain._get_embedder = original_get_embedder
 
+    def test_know_notes_carry_tags_and_skip_service_files(self):
+        know = self.root/'know'; (know/'diadok'/'sources').mkdir(parents=True)
+        (know/'diadok'/'_folder.md').write_text('---\ntitle: Диадок\ntags: [диадок, эдо]\n---\n\nПапка темы.\n', encoding='utf-8')
+        (know/'diadok'/'2026-12-10_note.md').write_text('---\ntitle: Оплата API\ntags: [оплата, 402, paymentrequired]\nfetched: 2026-12-10\n---\n\n'
+            '# Оплата API\n\n## Суть\n\nСчёт выставляет менеджер.\n\n## Не подтверждено\n\nЦена не проверена.\n', encoding='utf-8')
+        (know/'diadok'/'sources'/'site.md').write_text('---\ntitle: Сайт\nfetched: 2026-12-01\ntags: [сайт]\n---\n\n# Сайт\n\n## Цитата\n\nТекст выдержки.\n', encoding='utf-8')
+        for name in ('README.md', 'INDEX.md'): (know/name).write_text('---\ntitle: Служебное\n---\n\n# Служебное\n\npaymentrequired paymentrequired\n', encoding='utf-8')
+        self.c['sources'].append({'kind':'know','root':'know','glob':'**/*.md','skip':['README.md','INDEX.md','*/_folder.md']})
+        self.assertEqual(brain.build(self.c)['indexed'], 5)
+        self.assertEqual(brain.build(self.c)['unchanged'], 5)
+        con = brain.sqlite3.connect(str(brain.db_path(self.c)))
+        rows = con.execute('SELECT heading,line_from,line_to,date,text,stem FROM chunks WHERE kind="know" ORDER BY heading').fetchall()
+        self.assertEqual([row[:4] for row in rows], [
+            ('Оплата API', 7, 8, '2026-12-10'), ('Оплата API — Не подтверждено', 13, 15, '2026-12-10'),
+            ('Оплата API — Суть', 9, 12, '2026-12-10'), ('Сайт', 7, 8, '2026-12-01'), ('Сайт — Цитата', 9, 11, '2026-12-01')])
+        for row in rows[:3]:   # tags of the note and of the parent folder: in the search text, not in the shown one
+            self.assertIn('paymentrequired', row[5]); self.assertIn('диадок', row[5]); self.assertIn('эдо', row[5])
+            self.assertNotIn('paymentrequired', row[4])
+        self.assertNotIn('paymentrequired', rows[3][5]); self.assertNotIn('сайт', rows[2][5])
+        with contextlib.redirect_stdout(io.StringIO()):
+            own = brain.find(self.c, 'paymentrequired', kinds=['know'], limit=10)   # only in tags, absent from every body
+            folder = brain.find(self.c, 'эдо', kinds=['know'], limit=10)            # tag of the parent _folder.md
+            fresh = brain.find(self.c, 'менеджер', kinds=['know'], since='2026-12-05')
+        self.assertEqual(sorted(row[4] for row in own), ['Оплата API', 'Оплата API — Не подтверждено', 'Оплата API — Суть'])
+        self.assertEqual(len(folder), 5)
+        self.assertEqual([row[4] for row in fresh], ['Оплата API — Суть'])
+        self.assertEqual(con.execute("SELECT count(*) FROM files WHERE path LIKE '%README.md' OR path LIKE '%INDEX.md' OR path LIKE '%_folder.md'").fetchone()[0], 0)
+        con.close()
+        eval_file = self.root/'eval.txt'
+        eval_file.write_text('K | know:diadok/2026-12-10_note.md | как оплатить api 402\n', encoding='utf-8')
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            result = brain.evaluate(self.c, eval_file)
+        self.assertEqual(result['know']['K'], [1, 1]); self.assertIn('know ', out.getvalue())
+        bad = self.root/'bad.json'; bad.write_text(json.dumps({'sources':[{'kind':'know','root':'know','skip':'README.md'}]}), encoding='utf-8')
+        with self.assertRaises(ValueError): brain.config_load(bad)
+
 if __name__=='__main__': unittest.main()

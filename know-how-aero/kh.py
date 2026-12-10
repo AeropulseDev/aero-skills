@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""kh — поиск и индекс по базе know_how (проверенное из внешних источников).
+"""kh — индекс и поиск по базе know_how (проверенное из внешних источников).
 
 Только stdlib. База — Markdown-заметки с шапкой:
 
@@ -12,18 +12,22 @@
 
 Теги папки лежат в её `_folder.md` и наследуются всеми заметками внутри.
 
-    python kh.py find <слова…>                                 все слова в заметке (регистр не важен)
-    python kh.py index                                         пересобрать INDEX.md — облако тегов
+    python kh.py find "<слова…>"                                  все слова в заметке (регистр не важен; фраза режется по пробелам)
+    python kh.py index                                             пересобрать INDEX.md — облако тегов и ключевые слова
     python kh.py new <папка> <файл> --title … --url … --tags a,b    новая заметка с шапкой
-    python kh.py check                                         заметки без шапки или тегов
+    python kh.py check                                             заметки без шапки или тегов, не дошедшие теги папки
 
+INDEX.md — отчёт для глаз, find его не читает: при каждом запросе перечитывает заметки.
+Поиск по смыслу (окончания, синонимы, эмбеддинги) — brain: `brain.py find "<слова>" --kind know`.
 Корень базы — know_how рядом с aero-skills; иначе --root или KNOW_HOW_ROOT.
 """
 
 from __future__ import annotations
 
 import argparse
+import collections
 import datetime as dt
+import math
 import os
 import re
 import sys
@@ -34,7 +38,18 @@ FOLDER_DOC = "_folder.md"
 LINE = 200
 DOCS_OUT = 12
 HITS_OUT = 8
+KEYWORDS = 18
+ID_WEIGHT = 1.8      # идентификаторы в `…` и сайты-источники — как в индексе мануалов
+HEADING_WEIGHT = 1.6  # слова заголовков
+WORD_WEIGHT = 1.0    # слова от двух вхождений
+WEIGHTS = (ID_WEIGHT, ID_WEIGHT, HEADING_WEIGHT, WORD_WEIGHT)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+WORD_RE = re.compile(r"[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё0-9_]{3,}")
+ID_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_./-]{2,40})`")
+SITE_RE = re.compile(r"https?://([A-Za-z0-9.-]+)")
+STOP = set("это для при что как или все его она они так там тут если есть быть может нужно после перед через также только между когда чтобы этот эта эти которые который которая своей своих файл файлы функция функции строк строки будет были было ещё еще чем где без уже нет под над про один одна два три".split())
+STOP |= set("суть подтверждено дословно указанием страницы источник источники заметка заметки".split())
+STOP |= set("https docs sources print import datetime deps headers params true false none".split())   # служебные слова и обрывки кода
 
 
 def base(custom: str | None = None) -> Path:
@@ -100,13 +115,50 @@ def scan(root: Path) -> tuple[list[dict], list[dict]]:
             "text": text.lower(),
         }
         (folders if rel.name == FOLDER_DOC else docs).append(item)
+    for folder in folders:
+        folder["tags"] = list(folder["own"])
     for doc in docs:
         tags = list(doc["own"])
         for folder in folders:
             if folder["dir"] == "." or doc["dir"] == folder["dir"] or doc["dir"].startswith(folder["dir"] + "/"):
-                tags += [tag for tag in folder["tags"] if tag not in tags]
+                tags += [tag for tag in folder["own"] if tag not in tags]
         doc["tags"] = tags
     return docs, folders
+
+
+def keyword_features(text: str) -> list[collections.Counter]:
+    """Идентификаторы в `…`, сайты-источники, слова заголовков и слова заметки (без стоп-слов)."""
+    lines = text.splitlines()
+    headings = collections.Counter(
+        word.lower() for line in lines if re.match(r"^#{1,6}\s", line)
+        for word in WORD_RE.findall(line) if word.lower() not in STOP)
+    return [
+        collections.Counter(match.lower() for match in ID_RE.findall(text)),
+        collections.Counter(match.lower() for match in SITE_RE.findall(text)),
+        headings,
+        collections.Counter(word.lower() for word in WORD_RE.findall(text) if word.lower() not in STOP),
+    ]
+
+
+def keyword_index(docs: list[dict]) -> dict[str, list[str]]:
+    """Ключевые слова каждой заметки по TF-IDF, как в индексе мануалов (manuals/build_index.py):
+    редкость слова считается по всем заметкам базы; теги заметки не повторяет."""
+    features = {doc["rel"]: keyword_features("\n".join(doc["lines"][doc["skip"]:])) for doc in docs}
+    frequency: collections.Counter = collections.Counter()
+    for groups in features.values():
+        frequency.update(set().union(*(set(group) for group in groups)))
+    result = {}
+    for doc in docs:
+        ranked = {}
+        for weight, terms in zip(WEIGHTS, features[doc["rel"]]):
+            for term, times in terms.items():
+                if times < 2 and weight == WORD_WEIGHT:
+                    continue
+                score = weight * (math.log((len(docs) + 1) / (frequency[term] + 1)) + 1.0) * (1.0 + math.log(times))
+                ranked[term] = max(ranked.get(term, 0.0), score)
+        result[doc["rel"]] = [term for term in sorted(ranked, key=lambda term: (-ranked[term], term))
+                              if term not in doc["tags"]][:KEYWORDS]
+    return result
 
 
 def snippet(line: str, words: list[str]) -> str:
@@ -120,7 +172,10 @@ def snippet(line: str, words: list[str]) -> str:
 
 
 def find(docs: list[dict], words: list[str], limit: int) -> int:
-    words = [word.lower() for word in words]
+    words = list(dict.fromkeys(word.lower() for arg in words for word in re.split(r"[\s,;]+", arg.strip()) if word))
+    if not words:
+        print("Нет слов для поиска.")
+        return 1
     found = []
     for doc in docs:
         head = f"{doc['rel']} {doc['title']} {' '.join(doc['tags'])} {doc['url']}".lower()
@@ -148,6 +203,7 @@ def find(docs: list[dict], words: list[str], limit: int) -> int:
 
 def build_index(root: Path, docs: list[dict], folders: list[dict]) -> None:
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    keywords = keyword_index(docs)
     cloud: dict[str, list[str]] = {}
     for doc in docs:
         for tag in doc["tags"]:
@@ -156,7 +212,8 @@ def build_index(root: Path, docs: list[dict], folders: list[dict]) -> None:
         "# Индекс know_how",
         "",
         f"Собран {now} командой `python kh.py index` — вручную не править. "
-        f"Заметок: {len(docs)}, тегов: {len(cloud)}. Поиск: `python kh.py find \"<слова>\"`.",
+        f"Заметок: {len(docs)}, тегов: {len(cloud)}, ключевых слов: {sum(len(items) for items in keywords.values())}. "
+        "Поиск по смыслу: `brain.py find \"<слова>\" --kind know`; по словам: `python kh.py find \"<слова>\"`.",
         "",
         "## Папки",
         "",
@@ -169,7 +226,10 @@ def build_index(root: Path, docs: list[dict], folders: list[dict]) -> None:
         out.append(f"- `{tag}` ({len(cloud[tag])}): " + ", ".join(f"`{rel}`" for rel in cloud[tag]))
     out += ["", "## Документы", ""]
     for doc in docs:
-        out.append(f"- `{doc['rel']}` — {doc['title'] or '⚑ нет заголовка'} · fetched {doc['fetched'] or '—'}")
+        out.append(f"- `{doc['rel']}` — {doc['title'] or '⚑ нет заголовка'} · fetched {doc['fetched'] or '—'} · "
+                   f"теги: {', '.join(doc['tags']) or '⚑ нет'}")
+        if keywords[doc["rel"]]:
+            out.append(f"  - ключевые слова: {', '.join(keywords[doc['rel']])}")
     (root / "INDEX.md").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
     print(f"INDEX.md собран: заметок {len(docs)}, тегов {len(cloud)}, папок {len(folders)}")
 
@@ -188,8 +248,17 @@ def check(docs: list[dict], folders: list[dict]) -> int:
                 if not DATE_RE.match(item["fetched"]):
                     print(f"⚑ заметка без даты проверки (fetched): {item['rel']}")
                     problems += 1
+    for doc in docs:
+        # Отдельный от scan() обход: теги папок собираются здесь заново, из `own`.
+        expected = set(doc["own"])
+        for folder in folders:
+            if folder["dir"] == "." or doc["dir"] == folder["dir"] or doc["dir"].startswith(folder["dir"] + "/"):
+                expected.update(folder["own"])
+        if set(doc["tags"]) != expected:
+            print(f"⚑ теги папок не дошли до заметки: {doc['rel']}")
+            problems += 1
     if not problems:
-        print("Порядок: у всех заметок и папок есть теги, заголовки и даты проверки.")
+        print("Порядок: у всех заметок и папок есть теги, заголовки и даты проверки; теги папок наследуются.")
     return 1 if problems else 0
 
 
@@ -220,26 +289,26 @@ def new(root: Path, folder: str, name: str, title: str, urls: list[str], tags: l
         "## Не подтверждено", "",
         "## Источники", *[f"- {url}" for url in urls], "",
     ])
-    print(f"создано: {path} — заполнить, затем `python kh.py index`")
+    print(f"создано: {path} — заполнить, затем `python kh.py index` и `brain.py build`")
 
 
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(prog="kh", description="поиск и индекс по базе know_how")
+    parser = argparse.ArgumentParser(prog="kh", description="индекс и поиск по базе know_how")
     parser.add_argument("--root", help="папка базы (по умолчанию know_how рядом с aero-skills, иначе KNOW_HOW_ROOT)")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    p_find = sub.add_parser("find", help="поиск: все слова должны встретиться в заметке")
+    p_find = sub.add_parser("find", help="поиск: все слова должны встретиться в заметке (фраза в кавычках режется по пробелам)")
     p_find.add_argument("words", nargs="+")
     p_find.add_argument("-n", type=int, default=DOCS_OUT, help="сколько заметок показывать")
-    sub.add_parser("index", help="пересобрать INDEX.md")
+    sub.add_parser("index", help="пересобрать INDEX.md — облако тегов и ключевые слова")
     p_new = sub.add_parser("new", help="новая заметка с шапкой")
     p_new.add_argument("folder", help="папка темы внутри know_how")
     p_new.add_argument("name", help="имя файла, обычно ГГГГ-ММ-ДД_<тема>")
     p_new.add_argument("--title", required=True)
     p_new.add_argument("--url", action="append", default=[], help="URL источника, можно повторять")
     p_new.add_argument("--tags", required=True, help="теги через запятую")
-    sub.add_parser("check", help="заметки без тегов, заголовков или даты проверки")
+    sub.add_parser("check", help="заметки без тегов, заголовков или даты проверки; не дошедшие теги папок")
     args = parser.parse_args(argv)
 
     root = base(args.root)

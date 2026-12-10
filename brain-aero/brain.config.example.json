@@ -5,7 +5,8 @@
     {"kind": "kb", "root": "../../infocenter/kb", "glob": "**/*"},
     {"kind": "map", "root": "../../infocenter"},
     {"kind": "wf", "root": "../../infocenter/wf", "glob": "*.wf.txt"},
-    {"kind": "issue", "root": "../loop-watch/watch.db"}
+    {"kind": "issue", "root": "../loop-watch/watch.db"},
+    {"kind": "know", "root": "../../know_how", "glob": "**/*.md", "skip": ["README.md", "INDEX.md", "*/_folder.md"]}
   ],
   "database": "brain.db",
   "embeddings": {

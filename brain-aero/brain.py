@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import datetime as dt
+import fnmatch
 import hashlib
 import importlib.util
 import io
@@ -17,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-VALID_KINDS = frozenset(("manual", "handoff", "kb", "map", "wf", "issue", "todo"))
+VALID_KINDS = frozenset(("manual", "handoff", "kb", "map", "wf", "issue", "todo", "know"))
 SCHEMA = """CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, kind TEXT NOT NULL, sha TEXT NOT NULL, mtime REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS chunks(id INTEGER PRIMARY KEY,path TEXT NOT NULL,kind TEXT NOT NULL,heading TEXT NOT NULL,line_from INTEGER NOT NULL,line_to INTEGER NOT NULL,date TEXT,text TEXT NOT NULL,stem TEXT NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(heading,stem,content='chunks',content_rowid='id',tokenize='unicode61');
@@ -104,6 +105,50 @@ def kb_chunks(path):
             for index, line in enumerate(text.splitlines()) if line.strip()]
 
 
+def _front_matter(text):
+    """know_how note header: `key: value` lines between --- markers."""
+    if not text.startswith("---"):
+        return {}
+    end = text.find("\n---", 3)
+    meta = {}
+    for line in text[3:end].splitlines() if end >= 0 else []:
+        key, sep, value = line.partition(":")
+        if sep:
+            meta[key.strip()] = value.strip()
+    return meta
+
+
+def _tag_list(value):
+    tags = []
+    for raw in re.split(r"[,\[\]]+", value):
+        tag = raw.strip().lower().replace(" ", "-").replace("ё", "е")
+        if tag and tag not in tags:
+            tags.append(tag)
+    return tags
+
+
+def know_chunks(path, root=None):
+    """know_how notes: one chunk per section, titled with the note title; the note's own tags
+    and the tags of _folder.md up to the source root join the search text (the sixth tuple item)."""
+    text = read_utf8(path)
+    meta = _front_matter(text)
+    title = meta.get("title", "").strip('"“”')
+    tags = _tag_list(meta.get("tags", ""))
+    for folder in path.parents:
+        marker = folder / "_folder.md"
+        if marker.is_file():
+            tags += [tag for tag in _tag_list(_front_matter(read_utf8(marker)).get("tags", "")) if tag not in tags]
+        if root is not None and folder == root:
+            break
+    date = strict_date(meta.get("fetched")) or date_for(path, text)
+    chunks = []
+    for heading, line_from, line_to, _, body in markdown_chunks(path, "know"):
+        if title and heading != title:
+            heading = "%s — %s" % (title, heading)
+        chunks.append((heading, line_from, line_to, date, body, tags))
+    return chunks
+
+
 def _split_pipe(line):
     return [item.strip() for item in line.split("|")]
 
@@ -186,6 +231,9 @@ def config_load(path):
     for source in config.get("sources", []):
         if source.get("kind") not in VALID_KINDS:
             raise ValueError("unknown source kind: %s" % source.get("kind"))
+        skip = source.get("skip", [])
+        if not isinstance(skip, list) or any(not isinstance(item, str) or not item for item in skip):
+            raise ValueError("source skip must be a list of patterns")
     embedding_settings(config)
     return config
 
@@ -333,8 +381,14 @@ def source_files(config):
                       (source["kind"], pattern, root), file=sys.stderr)
             continue
         for path in root.glob(source.get("glob", "**/*")):
-            if path.is_file():
+            if path.is_file() and not _skipped(source, root, path):
                 yield source["kind"], root, path
+
+
+def _skipped(source, root, path):
+    """`skip` lists fnmatch patterns against the path relative to the source root."""
+    relative = path.relative_to(root).as_posix()
+    return any(fnmatch.fnmatch(relative, pattern) for pattern in source.get("skip", []))
 
 
 def unavailable_sources(config):
@@ -454,6 +508,8 @@ def todo_chunks(path):
 def parse_file(kind, path, root=None):
     if kind == "map":
         return map_chunks(root or path.parent)
+    if kind == "know":
+        return know_chunks(path, root)
     if kind == "wf":
         return wf_chunks(path)
     if kind == "issue":
@@ -555,7 +611,7 @@ def build(config, full=False, verbose=False):
                 raw = None
             else:
                 raw, mtime = path.read_bytes(), path.stat().st_mtime
-                key, parse_root = canonical_key(kind, path), None
+                key, parse_root = canonical_key(kind, path), root if kind == "know" else None
                 chunks = None
             if kind != "issue":
                 digest = hashlib.sha256(raw).hexdigest()
@@ -587,10 +643,13 @@ def build(config, full=False, verbose=False):
             connection.execute("DELETE FROM chunks WHERE path=?", (key,))
             connection.execute("DELETE FROM files WHERE path=?", (key,))
             connection.execute("INSERT INTO files VALUES(?,?,?,?)", (key, kind, digest, mtime))
-            for heading, line_from, line_to, date, text in chunks:
+            for chunk in chunks:
+                # A sixth item, when present, holds extra search terms (know tags) for the FTS text only.
+                heading, line_from, line_to, date, text = chunk[:5]
+                terms = chunk[5] if len(chunk) > 5 else ()
                 cursor = connection.execute(
                     "INSERT INTO chunks(path,kind,heading,line_from,line_to,date,text,stem) VALUES(?,?,?,?,?,?,?,?)",
-                    (key, kind, heading, line_from, line_to, date, text, stem_text(heading + " " + text)),
+                    (key, kind, heading, line_from, line_to, date, text, stem_text(" ".join([heading, text, *terms]))),
                 )
                 for ref_kind, ref_id in dict.fromkeys(_refs(kind, key, heading, text, assets)):
                     connection.execute("INSERT OR IGNORE INTO links VALUES(?,?,?)", (cursor.lastrowid, ref_kind, ref_id))
@@ -870,7 +929,7 @@ def evaluate(config, path, top_n=5):
         rows = search_rows(config, query, kinds=[source], limit=top_n)
         bucket[0] += int(any(_matches_expected(config, row, expected) for row in rows))
     print("источник      brain-aero K       brain-aero P       baseline method / K / P")
-    for source in ("map", "manual", "handoff", "issue", "todo", "kb", "wf"):
+    for source in ("map", "manual", "handoff", "issue", "todo", "kb", "wf", "know"):
         if source not in totals:
             continue
         def cell(values):
