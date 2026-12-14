@@ -40,7 +40,7 @@ git clone https://github.com/AeropulseDev/aero-skills
 В каждом `SKILL.md` есть строка `Версия навыка: …`. Агент при каждом использовании сверяет её с исходником (правило в `skills-index`) и подсказывает обновить копию. Копию в `~/.claude/skills` лучше делать ссылкой на клон (`mklink /J` / `ln -s`) — тогда обновление это просто `git pull`.
 
 ### Хуки ZCode (`zcode-hooks/`)
-Не навык: `memory_index_guard.py` — хук `PreToolUse`, который не даёт записать индекс памяти `MEMORY.md` длиннее бюджета (ZCode грузит из него не больше 25 000 знаков и молча отбрасывает хвост). Установка и проверка — в [README](zcode-hooks/README.md).
+Не навык — два хука `PreToolUse`: `memory_index_guard.py` не даёт записать индекс памяти `MEMORY.md` длиннее бюджета (ZCode грузит из него не больше 25 000 знаков и молча отбрасывает хвост), `server_command_guard.py` открывает окно подтверждения на серверные команды и пуш (`ssh`, `docker`, `git push`). Установка и проверка — в [README](zcode-hooks/README.md).
 
 ### Правило для агента
 > Сначала `skills-index`; по GitHub — `git-repo-context-economy`; «что нового» — только верх `inbox.md`, issue целиком не перечитывать.
