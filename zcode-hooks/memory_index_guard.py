@@ -22,6 +22,7 @@ LINE_MAX = 400
 
 ADVICE = ("Строку индекса сократи до ~150 знаков, детали перенеси в файл заметки; "
           "новая поправка по старой теме — дополни заметку, а не добавляй строку.")
+LINE_FORM = re.compile(r"^- \[[^\]]+\]\([^)]+\)\s*—\s*\S")
 
 
 def loaded(text):
@@ -81,6 +82,10 @@ def status(memory_dir):
               % (lens[len(lens) // 2], lens[0], sum(1 for x in lens if x > 200)))
     found = violations(text)
     print("замечания: " + ("; ".join(found) if found else "нет"))
+    odd = [i + 1 for i, l in enumerate(lines) if not LINE_FORM.match(l)]
+    if odd:
+        print("строк не по форме «- [Заголовок](файл.md) — когда применять»: %d (строки %s%s)"
+              % (len(odd), ", ".join(str(i) for i in odd[:6]), ", …" if len(odd) > 6 else ")"))
 
 
 def main():
