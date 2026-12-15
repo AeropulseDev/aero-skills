@@ -225,7 +225,12 @@ def map_chunks(root):
 
 
 def config_load(path):
-    path = Path(path).resolve()
+    path = Path(path)
+    if not path.is_absolute() and not path.exists():
+        beside_script = Path(__file__).resolve().parent / path.name
+        if beside_script.exists():
+            path = beside_script
+    path = path.resolve()
     config = json.loads(path.read_text(encoding="utf-8-sig"))
     config["_dir"] = path.parent
     for source in config.get("sources", []):
