@@ -1,11 +1,11 @@
 ---
 name: brain-aero
-description: "Локальный поиск по мануалам, карте, workflow, базе знаний, передачам, настраиваемым источникам issue/TODO и базе внешних источников know_how (вид know) через FTS5 и, опционально, локальные эмбеддинги. Использовать при вопросах «через brain / спроси brain / узнай / найди / где описано / как работает» по проекту Аэропульс и при вопросах о сторонних сервисах («что известно про», «как оплатить / где включить / что означает ошибка», «поищи в интернете» — сначала brain): вызвать brain.py find и читать только найденные фрагменты, не загружать другие навыки и не читать код."
+description: "Локальный поиск по мануалам, карте, workflow, базе знаний, передачам, настраиваемым источникам issue/TODO и базе внешних источников know_how (вид know) через FTS5 и, опционально, локальные эмбеддинги. Использовать при вопросах «через brain / спроси brain / узнай / найди / где описано / как работает» по проекту Аэропульс и при вопросах о сторонних сервисах («что известно про», «как оплатить / где включить / что означает ошибка», «поищи в интернете» — сначала brain): вызвать brain.py find и читать только найденные фрагменты, не загружать другие навыки и не читать код. Выборки из локального снимка BPMSoft (bpm.db — вытащить список/значения/ИНН, выгрузка в CSV) — bpm_query.py из этого навыка."
 ---
 
 # brain-aero
 
-Версия навыка: 2026-12-14 · Исходник: `aero-skills/brain-aero/SKILL.md`
+Версия навыка: 2026-12-16 · Исходник: `aero-skills/brain-aero/SKILL.md`
 
 ## Быстрый путь: справка через brain
 
@@ -49,6 +49,10 @@ python brain.py eval [PATH] [-n N] [--config PATH]
 python brain.py stats [--config PATH]
 python brain.py check [--config PATH]
 python brain.py node ASSET_ID [--config PATH]
+python bpm_query.py tables [--search SUBSTR] [--db PATH]
+python bpm_query.py describe TABLE [--sample N] [--db PATH]
+python bpm_query.py sql "SELECT ..." [--csv PATH] [--limit N] [--db PATH]
+python bpm_query.py export --from TABLE --select a,b [--where "..."] [--order COL] --csv PATH [--db PATH]
 ```
 
 - `build` индексирует изменившиеся файлы и недостающие векторы; `--full` пересобирает индекс.
@@ -57,6 +61,12 @@ python brain.py node ASSET_ID [--config PATH]
 - `node` показывает карточку ресурса, его потоки, связанные правила и найденные фрагменты источников.
 - `eval` читает локальный набор `K|source:location|query` / `P|source:location|query`. Для manual/handoff можно уточнить раздел: `manual:file.md#часть заголовка`, `handoff:file.md#часть заголовка`. Строки `# baseline|kind|method|K_hits/total|P_hits/total` задают сравнение.
 - `check` проверяет источники, даты, целостность SQLite/FTS, ссылки и покрытие векторами; `stats` показывает размер индекса и векторной таблицы.
+
+## Выборки из снимка БПМ (bpm.db)
+
+Когда спрашивают данные из БПМ как выборку («вытащи ИНН всех отелей», «список контрагентов в CSV», «значения справочника X») — это не `find`, а `bpm_query.py` из каталога навыка (`.venv\Scripts\python.exe bpm_query.py …`): локальный снимок BPMSoft в SQLite (`aeroassist\diag\out\bpm_export\<дата>_browser_main\bpm.db`, таблица на сущность + `_manifest`/`_screens`), соединение только на чтение. База ищется по `--db` → env `BRAIN_BPM_DB` → ключ `bpm_db` в `brain.config.json` → новейший `bpm.db` в `diag/out`. Команды: `tables` (сущности и строки), `describe` (колонки), `sql` (произвольный SELECT с JOIN, превью + `--csv`), `export` (выборка из одной таблицы в CSV). CSV пишется в utf-8-sig (Excel); готовые выгрузки класть в `exports/` рядом со снимком, в открытые файлы/коммиты не тащить (в снимке есть ИНН и ПДн).
+
+Факты снимка (16.12.2026): ИНН отеля в самой `AeroHotels` нет — он в связанном контрагенте: `AeroHotels.AeroAccountId → Account.AeroAccount_INN` (пример: `SELECT h.AeroName hotel, a.AeroAccount_INN inn FROM AeroHotels h LEFT JOIN Account a ON a.Id=h.AeroAccountId`); привязано 1150/7679 отелей, с ИНН — 899. Снимок заморожен на момент дампа: в ответе называть его дату; свежие данные — новый дамп (`aeroassist\diag\bpm_export`), в живую БПМ за выборкой не ходить без отдельного разрешения.
 
 ## На практике (Windows, проверено 04–09.12.2026)
 
