@@ -7,7 +7,8 @@
 
 Поиск базы (первый подошедший):
   --db PATH | env BRAIN_BPM_DB | ключ "bpm_db" в brain.config.json рядом
-  со скриптом | новейший ../../aeroassist/diag/out/bpm_export/*/bpm.db.
+  со скриптом | новейший ../../BPMSOFT/export/*/bpm.db |
+  новейший ../../aeroassist/diag/out/bpm_export/*/bpm.db (легаси).
 
 Команды:
   tables [--search SUBSTR]
@@ -47,10 +48,13 @@ def locate_db(explicit: str | None) -> Path:
                 candidates.append(p if p.is_absolute() else (HERE / p))
         except (ValueError, OSError):
             pass
-    glob_root = HERE.parent.parent / "aeroassist" / "diag" / "out" / "bpm_export"
-    if glob_root.exists():
-        found = sorted(glob_root.glob("*/bpm.db"), key=lambda p: p.stat().st_mtime, reverse=True)
-        candidates.extend(found)
+    for glob_root in (
+        HERE.parent.parent / "BPMSOFT" / "export",
+        HERE.parent.parent / "aeroassist" / "diag" / "out" / "bpm_export",
+    ):
+        if glob_root.exists():
+            found = sorted(glob_root.glob("*/bpm.db"), key=lambda p: p.stat().st_mtime, reverse=True)
+            candidates.extend(found)
     for c in candidates:
         if c.exists():
             return c
