@@ -126,7 +126,8 @@ def run_query(con: sqlite3.Connection, sql: str, limit: int | None) -> tuple[lis
     stripped = sql.strip().rstrip(";").strip()
     if not re.match(r"(?is)^(select|with)\b", stripped):
         raise SystemExit("разрешены только SELECT/WITH (снимок — read-only)")
-    if ";" in stripped:
+    without_literals = re.sub(r"'(?:[^']|'')*'", "''", stripped)
+    if ";" in without_literals:
         raise SystemExit("несколько операторов запрещены: уберите ';' внутри запроса")
     if limit is not None and limit >= 0:
         stripped = f"SELECT * FROM ({stripped}) LIMIT {int(limit)}"
@@ -152,8 +153,9 @@ def preview(headers: list[str], rows: list[tuple], n: int = 20) -> None:
 
 
 def cmd_sql(con: sqlite3.Connection, args) -> int:
-    headers, rows = run_query(con, args.sql, args.limit)
-    preview(headers, rows)
+    # --limit ограничивает только превью; CSV пишется по запросу полностью.
+    headers, rows = run_query(con, args.sql, None)
+    preview(headers, rows, n=args.limit if args.limit is not None else 20)
     if args.csv:
         write_csv(Path(args.csv), headers, rows)
         print(f"csv: {args.csv} ({len(rows)} строк)")
@@ -195,7 +197,7 @@ def main() -> int:
     p_s = sub.add_parser("sql", help="произвольный SELECT (превью + опционально CSV)")
     p_s.add_argument("sql")
     p_s.add_argument("--csv", default=None)
-    p_s.add_argument("--limit", type=int, default=None)
+    p_s.add_argument("--limit", type=int, default=None, help="строк в превью (CSV — полностью)")
 
     p_e = sub.add_parser("export", help="выборка из одной таблицы в CSV")
     p_e.add_argument("--from", dest="from_table", required=True)

@@ -5,7 +5,7 @@ description: "Локальный поиск по мануалам, карте, w
 
 # brain-aero
 
-Версия навыка: 2026-12-16b · Исходник: `aero-skills/brain-aero/SKILL.md`
+Версия навыка: 2026-12-16c · Исходник: `aero-skills/brain-aero/SKILL.md`
 
 ## Быстрый путь: справка через brain
 
@@ -64,7 +64,7 @@ python bpm_query.py export --from TABLE --select a,b [--where "..."] [--order CO
 
 ## Выборки из снимка БПМ (bpm.db)
 
-Когда спрашивают данные из БПМ как выборку («вытащи ИНН всех отелей», «список контрагентов в CSV», «значения справочника X») — это не `find`, а `bpm_query.py` из каталога навыка (`.venv\Scripts\python.exe bpm_query.py …`): локальный снимок BPMSoft в SQLite (`BPMSOFT\export\<дата>_browser_main\bpm.db` рядом с корнем Aeropulse; легаси — `aeroassist\diag\out\bpm_export\…`; таблица на сущность + `_manifest`/`_screens`), соединение только на чтение. База ищется по `--db` → env `BRAIN_BPM_DB` → ключ `bpm_db` в `brain.config.json` → новейший `bpm.db` в `BPMSOFT\export` (запасной — в `diag/out`). Команды: `tables` (сущности и строки), `describe` (колонки), `sql` (произвольный SELECT с JOIN, превью + `--csv`), `export` (выборка из одной таблицы в CSV). CSV пишется в utf-8-sig (Excel); готовые выгрузки класть в `exports/` рядом со снимком, в открытые файлы/коммиты не тащить (в снимке есть ИНН и ПДн).
+Когда спрашивают данные из БПМ как выборку («вытащи ИНН всех отелей», «список контрагентов в CSV», «значения справочника X») — это не `find`, а `bpm_query.py` из каталога навыка (`.venv\Scripts\python.exe bpm_query.py …`): локальный снимок BPMSoft в SQLite (`BPMSOFT\export\<дата>_browser_main\bpm.db` рядом с корнем Aeropulse; легаси — `aeroassist\diag\out\bpm_export\…`; таблица на сущность + `_manifest`/`_screens`), соединение только на чтение. База ищется по `--db` → env `BRAIN_BPM_DB` → ключ `bpm_db` в `brain.config.json` → новейший `bpm.db` в `BPMSOFT\export` (запасной — в `diag/out`). Команды: `tables` (сущности и строки), `describe` (колонки), `sql` (произвольный SELECT с JOIN, превью + `--csv`; `--limit` режет только превью, CSV пишется полностью), `export` (выборка из одной таблицы в CSV; там `--limit` режет выгрузку). CSV пишется в utf-8-sig (Excel); готовые выгрузки класть в `exports/` рядом со снимком, в открытые файлы/коммиты не тащить (в снимке есть ИНН и ПДн).
 
 Факты снимка (16.12.2026): ИНН отеля в самой `AeroHotels` нет — он в связанном контрагенте: `AeroHotels.AeroAccountId → Account.AeroAccount_INN` (пример: `SELECT h.AeroName hotel, a.AeroAccount_INN inn FROM AeroHotels h LEFT JOIN Account a ON a.Id=h.AeroAccountId`); привязано 1150/7679 отелей, с ИНН — 899. Снимок заморожен на момент дампа: в ответе называть его дату; свежие данные — новый дамп (`aeroassist\diag\bpm_export`), в живую БПМ за выборкой не ходить без отдельного разрешения.
 
